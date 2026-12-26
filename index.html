@@ -60,38 +60,53 @@
             </div>
 
             <!-- Панель настроек -->
-            <div id="panel-settings" class="panel">
-                <header class="chat-header">
-                    <h1>Настройки</h1>
-                    <span class="subtitle">Параметры подключения к Ollama и резервному API</span>
-                </header>
-                <div class="settings-list">
-                    <label class="setting-row">
-                        <span>Модель Ollama</span>
-                        <input type="text" id="model-input" value="qwen2.5-coder:3b">
-                    </label>
-                    <label class="setting-row">
-                        <span>Адрес API Ollama</span>
-                        <input type="text" id="api-input" value="http://localhost:11434/api/chat">
-                    </label>
-                    <label class="setting-row">
-                        <span>Ключ Heli (резервный)</span>
-                        <input type="text" id="heli-key-input" placeholder="sk-heli-...">
-                    </label>
-                    <label class="setting-row">
-                        <span>Модель Heli</span>
-                        <input type="text" id="heli-model-input" value="thinkingmachines/inkling-2-mini">
-                    </label>
-                    <label class="setting-row">
-                        <span>Адрес API Heli</span>
-                        <input type="text" id="heli-url-input" value="https://getheli.ru/v1/chat/completions">
-                    </label>
-                    <button id="save-settings-btn" class="primary-btn">Сохранить</button>
-                    <p id="settings-status" class="empty-note"></p>
-                </div>
-            </div>
-        </main>
+<div id="panel-settings" class="panel">
+    <header class="chat-header">
+        <h1>Настройки</h1>
+        <span class="subtitle">Внешний вид и удобство интерфейса</span>
+    </header>
+    <div class="settings-list">
+        <label class="setting-row">
+            <span>Тема оформления</span>
+            <select id="theme-select" class="setting-select">
+                <option value="light">Светлая</option>
+                <option value="dark">Тёмная</option>
+                <option value="contrast">Контрастная</option>
+            </select>
+        </label>
+
+        <label class="setting-row">
+            <span>Размер шрифта сообщений</span>
+            <select id="fontsize-select" class="setting-select">
+                <option value="small">Маленький (13px)</option>
+                <option value="medium">Средний (15px)</option>
+                <option value="large">Крупный (18px)</option>
+            </select>
+        </label>
+
+        <label class="setting-row">
+            <span>Форма пузырей сообщений</span>
+            <select id="radius-select" class="setting-select">
+                <option value="rounded">Скруглённые</option>
+                <option value="pill">Овальные</option>
+                <option value="sharp">Прямоугольные</option>
+            </select>
+        </label>
+
+        <div class="setting-row setting-toggle">
+            <span>Показывать время у сообщений</span>
+            <input type="checkbox" id="time-toggle">
+        </div>
+
+        <div class="setting-row setting-toggle">
+            <span>Анимация появления сообщений</span>
+            <input type="checkbox" id="anim-toggle" checked>
+        </div>
+
+        <button id="save-settings-btn" class="primary-btn">Применить настройки</button>
+        <p id="settings-status" class="empty-note"></p>
     </div>
+</div>
 
     <!-- Модальное окно входа/регистрации -->
     <div id="auth-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center;">

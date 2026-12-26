@@ -4,11 +4,12 @@ const history = document.getElementById('chat-history');
 const menuItems = document.querySelectorAll('.menu-item');
 const panels = document.querySelectorAll('.panel');
 
-const modelInput = document.getElementById('model-input');
-const apiInput = document.getElementById('api-input');
-const heliKeyInput = document.getElementById('heli-key-input');
-const heliModelInput = document.getElementById('heli-model-input');
-const heliUrlInput = document.getElementById('heli-url-input');
+// Настройки интерфейса
+const themeSelect = document.getElementById('theme-select');
+const fontSizeSelect = document.getElementById('fontsize-select');
+const radiusSelect = document.getElementById('radius-select');
+const timeToggle = document.getElementById('time-toggle');
+const animToggle = document.getElementById('anim-toggle');
 const saveSettingsBtn = document.getElementById('save-settings-btn');
 const settingsStatus = document.getElementById('settings-status');
 const historyList = document.getElementById('history-list');
@@ -33,8 +34,7 @@ const WELCOME_TEXT = 'Привет! Я Nevfy - готов помочь тебе.
 
 const SYSTEM_PROMPT = 'Ты - ИИ-помощник Nevfy для учеников 9-11 классов. Отвечай ТОЛЬКО на русском языке, без английских вставок. Отвечай кратко, по существу, без лишней воды. НЕ приводи примеры кода на Python или других языках, если пользователь прямо не попросил код или программу. НЕ используй LaTeX и символы \\[ \\] \\( \\) - пиши формулы обычным текстом (например: cos(угол) = прилежащий катет / гипотенуза). Помогаешь по информатике, математике (алгебре и геометрии) и физике. Если вопрос по другому предмету, вежливо скажи, что отвечаешь только на эти три предмета.';
 
-// Модель WebLLM
-const WEBLLM_MODEL = 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+let selectedModel = localStorage.getItem('webllm_model') || 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
 
 let messages = [
     { role: 'system', content: SYSTEM_PROMPT }
@@ -42,6 +42,7 @@ let messages = [
 
 let isRegisterMode = false;
 let currentUser = localStorage.getItem('nevfy_user') || null;
+let showMessageTime = false;
 
 // ================= WebLLM =================
 let webllmEngine = null;
@@ -50,7 +51,6 @@ let webllmLoading = false;
 async function initWebLLM() {
     if (webllmEngine) return webllmEngine;
     if (webllmLoading) {
-        // Ждём, пока другой вызов завершит загрузку
         while (webllmLoading) {
             await new Promise(r => setTimeout(r, 500));
         }
@@ -60,7 +60,6 @@ async function initWebLLM() {
     webllmLoading = true;
 
     try {
-        // Проверяем WebGPU
         if (!navigator.gpu) {
             throw new Error('WebGPU не поддерживается этим браузером. Открой сайт в Chrome или Edge.');
         }
@@ -70,10 +69,9 @@ async function initWebLLM() {
             throw new Error('WebGPU недоступен. Проверь, включено ли аппаратное ускорение в настройках браузера.');
         }
 
-        // Динамически импортируем WebLLM (он подключён как module)
-        const { CreateMLCEngine } = await import("https://esm.run/@mlc-ai/web-llm");
+        const { CreateMLCEngine } = await import('https://esm.run/@mlc-ai/web-llm');
 
-        webllmEngine = await CreateMLCEngine(WEBLLM_MODEL, {
+        webllmEngine = await CreateMLCEngine(selectedModel, {
             initProgressCallback: (progress) => {
                 console.log('WebLLM загрузка:', progress.text || progress);
             }
@@ -192,7 +190,7 @@ function resetChatUI() {
     currentChat = null;
     history.innerHTML = '';
     messages = [{ role: 'system', content: SYSTEM_PROMPT }];
-    addMessage(WELCOME_TEXT, false);
+    addMessage(WELCOME_TEXT, false, true);
 }
 
 // ================= Очистка ответа =================
@@ -326,12 +324,21 @@ menuItems.forEach(item => {
 });
 
 // ================= Чат =================
-function addMessage(text, isUser) {
+function addMessage(text, isUser, noTime = false) {
     const wrapper = document.createElement('div');
     wrapper.className = 'message ' + (isUser ? 'user' : 'assistant');
+
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
     bubble.textContent = isUser ? text : formatReply(text);
+
+    if (showMessageTime && !noTime) {
+        const timeEl = document.createElement('div');
+        timeEl.className = 'msg-time';
+        timeEl.textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        bubble.appendChild(timeEl);
+    }
+
     wrapper.appendChild(bubble);
     history.appendChild(wrapper);
     history.scrollTop = history.scrollHeight;
@@ -340,10 +347,16 @@ function addMessage(text, isUser) {
 async function askWebLLM(question) {
     messages.push({ role: 'user', content: question });
 
-    // Загружаем модель при первом запросе
+    let loadingNotice = null;
     if (!webllmEngine) {
-        addMessage('Загружаю модель в браузер (первый раз может занять несколько минут)...', false);
+        loadingNotice = document.createElement('div');
+        loadingNotice.className = 'message assistant';
+        loadingNotice.innerHTML = '<div class="bubble">Загружаю модель в браузер (первый раз может занять несколько минут)...</div>';
+        history.appendChild(loadingNotice);
+        history.scrollTop = history.scrollHeight;
+
         await initWebLLM();
+        loadingNotice.remove();
     }
 
     const completion = await webllmEngine.chat.completions.create({
@@ -393,7 +406,7 @@ document.querySelector('[data-panel="chat"]').addEventListener('click', () => {
     currentChat = null;
     history.innerHTML = '';
     messages = [{ role: 'system', content: SYSTEM_PROMPT }];
-    addMessage(WELCOME_TEXT, false);
+    addMessage(WELCOME_TEXT, false, true);
 });
 
 // ================= История =================
@@ -477,27 +490,60 @@ clearHistoryBtn.addEventListener('click', async () => {
     renderHistory();
 });
 
-// ================= Настройки (не используются, но оставлены для совместимости) =================
-modelInput.value = localStorage.getItem('model') || 'qwen2.5-coder:3b';
-apiInput.value = localStorage.getItem('api') || 'http://localhost:11434/api/chat';
-heliKeyInput.value = localStorage.getItem('heliKey') || '';
-heliModelInput.value = localStorage.getItem('heliModel') || 'thinkingmachines/inkling-2-mini';
-heliUrlInput.value = localStorage.getItem('heliUrl') || 'https://getheli.ru/v1/chat/completions';
+// ================= Настройки интерфейса =================
+function applySettings() {
+    const theme = localStorage.getItem('ui_theme') || 'light';
+    const fontSize = localStorage.getItem('ui_fontsize') || 'medium';
+    const radius = localStorage.getItem('ui_radius') || 'rounded';
+    const showTime = localStorage.getItem('ui_time') === 'true';
+    const anim = localStorage.getItem('ui_anim') !== 'false';
 
-saveSettingsBtn.addEventListener('click', () => {
-    localStorage.setItem('model', modelInput.value.trim());
-    localStorage.setItem('api', apiInput.value.trim());
-    localStorage.setItem('heliKey', heliKeyInput.value.trim());
-    localStorage.setItem('heliModel', heliModelInput.value.trim());
-    localStorage.setItem('heliUrl', heliUrlInput.value.trim());
-    settingsStatus.textContent = 'Сохранено.';
-    setTimeout(() => settingsStatus.textContent = '', 2000);
-});
+    document.body.classList.remove('theme-light', 'theme-dark', 'theme-contrast');
+    document.body.classList.add('theme-' + theme);
+
+    document.body.classList.remove('font-small', 'font-medium', 'font-large');
+    document.body.classList.add('font-' + fontSize);
+
+    document.body.classList.remove('radius-rounded', 'radius-pill', 'radius-sharp');
+    document.body.classList.add('radius-' + radius);
+
+    if (anim) {
+        document.body.classList.add('anim-on');
+    } else {
+        document.body.classList.remove('anim-on');
+    }
+
+    showMessageTime = showTime;
+}
+
+if (themeSelect) {
+    themeSelect.value = localStorage.getItem('ui_theme') || 'light';
+    fontSizeSelect.value = localStorage.getItem('ui_fontsize') || 'medium';
+    radiusSelect.value = localStorage.getItem('ui_radius') || 'rounded';
+    timeToggle.checked = localStorage.getItem('ui_time') === 'true';
+    animToggle.checked = localStorage.getItem('ui_anim') !== 'false';
+
+    applySettings();
+
+    saveSettingsBtn.addEventListener('click', () => {
+        localStorage.setItem('ui_theme', themeSelect.value);
+        localStorage.setItem('ui_fontsize', fontSizeSelect.value);
+        localStorage.setItem('ui_radius', radiusSelect.value);
+        localStorage.setItem('ui_time', timeToggle.checked);
+        localStorage.setItem('ui_anim', animToggle.checked);
+
+        applySettings();
+
+        settingsStatus.textContent = 'Настройки применены.';
+        setTimeout(() => settingsStatus.textContent = '', 2000);
+    });
+}
 
 // ================= Старт =================
 openDB().then(() => {
     console.log('IndexedDB готова');
     updateUserUI();
+    applySettings();
     if (currentUser) {
         resetChatUI();
     }
