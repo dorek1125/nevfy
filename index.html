@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>nevfy</title>
+    <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+    <div class="app">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">🎓</div>
+                <div class="logo-text">nevfy</div>
+            </div>
+            <nav class="menu">
+                <button class="menu-item active" data-panel="chat">💬 Новый чат</button>
+                <button class="menu-item" data-panel="history">📝 История</button>
+                <button class="menu-item" data-panel="settings">⚙️ Настройки</button>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-info" id="user-info-btn" style="cursor:pointer;" title="Нажмите, чтобы войти или сменить аккаунт">
+                    <div class="avatar" id="user-avatar">У</div>
+                    <span id="user-name">Войти в аккаунт</span>
+                </div>
+                <button id="logout-btn" style="display:none; margin-top:8px; width:100%; background:rgba(255,255,255,0.1); color:#cbd5e1; border:none; padding:6px; border-radius:6px; cursor:pointer; font-size:12px;">Выйти</button>
+            </div>
+        </aside>
+
+        <main class="chat-area">
+            <!-- Панель чата -->
+            <div id="panel-chat" class="panel active">
+                <header class="chat-header">
+                    <h1 id="chat-title">nevfy</h1>
+                    <span class="subtitle" id="chat-subtitle">ИИ-помощник: информатика, математика, физика</span>
+                </header>
+                <div id="chat-history" class="chat-history">
+                    <div class="message assistant">
+                        <div class="bubble">Привет! Я Nevfy - готов помочь тебе. Отвечу на любые вопросы по таким предметам, как физика, информатика, а также алгебра и геометрия для 9-11 классов. Спроси что-нибудь!</div>
+                    </div>
+                </div>
+                <div class="input-area">
+                    <input type="text" id="user-input" placeholder="Введите вопрос по информатике, математике или физике...">
+                    <button id="send-btn">Отправить</button>
+                </div>
+            </div>
+
+            <!-- Панель истории -->
+            <div id="panel-history" class="panel">
+                <header class="chat-header">
+                    <h1>История</h1>
+                    <span class="subtitle">Сохранённые сообщения этого браузера</span>
+                </header>
+                <div class="history-list" id="history-list">
+                    <p class="empty-note">Пока чатов нет.</p>
+                </div>
+                <div class="history-actions">
+                    <button id="clear-history-btn" class="danger-btn">Очистить историю</button>
+                </div>
+            </div>
+
+            <!-- Панель настроек -->
+            <div id="panel-settings" class="panel">
+                <header class="chat-header">
+                    <h1>Настройки</h1>
+                    <span class="subtitle">Параметры подключения к Ollama и резервному API</span>
+                </header>
+                <div class="settings-list">
+                    <label class="setting-row">
+                        <span>Модель Ollama</span>
+                        <input type="text" id="model-input" value="qwen2.5-coder:3b">
+                    </label>
+                    <label class="setting-row">
+                        <span>Адрес API Ollama</span>
+                        <input type="text" id="api-input" value="http://localhost:11434/api/chat">
+                    </label>
+                    <label class="setting-row">
+                        <span>Ключ Heli (резервный)</span>
+                        <input type="text" id="heli-key-input" placeholder="sk-heli-...">
+                    </label>
+                    <label class="setting-row">
+                        <span>Модель Heli</span>
+                        <input type="text" id="heli-model-input" value="thinkingmachines/inkling-2-mini">
+                    </label>
+                    <label class="setting-row">
+                        <span>Адрес API Heli</span>
+                        <input type="text" id="heli-url-input" value="https://getheli.ru/v1/chat/completions">
+                    </label>
+                    <button id="save-settings-btn" class="primary-btn">Сохранить</button>
+                    <p id="settings-status" class="empty-note"></p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модальное окно входа/регистрации -->
+    <div id="auth-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center;">
+        <div style="background:white; padding:24px; border-radius:12px; width:320px; box-shadow:0 4px 20px rgba(0,0,0,0.3);">
+            <h2 style="margin-bottom:16px; color:#0f172a; font-size:20px;">Вход в аккаунт</h2>
+            <label style="display:block; margin-bottom:12px; font-size:14px; color:#334155;">
+                Логин
+                <input type="text" id="auth-login" style="width:100%; padding:8px; margin-top:4px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+            </label>
+            <label style="display:block; margin-bottom:16px; font-size:14px; color:#334155;">
+                Пароль
+                <input type="password" id="auth-password" style="width:100%; padding:8px; margin-top:4px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+            </label>
+            <p id="auth-error" style="color:#dc2626; font-size:13px; margin-bottom:12px; display:none;"></p>
+            <div style="display:flex; gap:10px;">
+                <button id="auth-submit-btn" style="flex:1; padding:10px; background:#2563eb; color:white; border:none; border-radius:8px; cursor:pointer; font-size:14px;">Войти</button>
+                <button id="auth-cancel-btn" style="padding:10px; background:#e2e8f0; color:#334155; border:none; border-radius:8px; cursor:pointer; font-size:14px;">Закрыть</button>
+            </div>
+            <p style="margin-top:12px; font-size:12px; color:#64748b; text-align:center;">
+                Нет аккаунта? <span id="auth-switch-register" style="color:#2563eb; cursor:pointer; text-decoration:underline;">Зарегистрироваться</span>
+            </p>
+        </div>
+    </div>
+
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.32/dist/web-llm.js"></script>
+    <script src="./js/script.js"></script>
+</body>
+</html>
