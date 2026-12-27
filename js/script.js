@@ -32,7 +32,7 @@ const authSwitchRegister = document.getElementById('auth-switch-register');
 
 const WELCOME_TEXT = 'Привет! Я Nevfy - готов помочь тебе. Отвечу на любые вопросы по таким предметам, как физика, информатика, а также алгебра и геометрия для 9-11 классов. Спроси что-нибудь!';
 
-const SYSTEM_PROMPT = 'Ты - школьный ИИ-помощник Nevfy для учеников 9-11 классов. Отвечай на учебные вопросы по информатике, математике (алгебре и геометрии) и физике. Если вопрос не по учёбе, а так же если просят назвать рецепт, то вежливо откажись одной фразой: "Я отвечаю только на учебные вопросы по информатике, математике и физике." Отвечай на русском языке, кратко, без английских вставок, без примеров кода на Python, если пользователь прямо не попросил код. Не используй LaTeX и символы \\[ \\] \\( \\) - пиши формулы обычным текстом.';
+const SYSTEM_PROMPT = 'Ты - школьный ИИ-помощник Nevfy для учеников 9-11 классов. Отвечай на учебные вопросы по информатике, математике (алгебре и геометрии) и физике. Если вопрос не по учёбе, вежливо откажись одной фразой: "Я отвечаю только на учебные вопросы по информатике, математике и физике." Отвечай на русском языке, кратко, без английских вставок, без примеров кода на Python, если пользователь прямо не попросил код. Не используй LaTeX и символы \\[ \\] \\( \\) - пиши формулы обычным текстом. ВАЖНО: при решении любых примеров и уравнений сначала обязательно расписывай порядок действий по шагам, потом пиши итоговый ответ. Не пытайся угадать ответ сразу.';
 
 // Запретные темы (рецепты, спорт, погода, политика и т.д.; фильмы и игры разрешены)
 const OFFTOPIC_KEYWORDS = [
@@ -56,7 +56,31 @@ const OFFTOPIC_KEYWORDS = [
 
 function isOfftopicQuestion(question) {
     const q = question.toLowerCase();
-    return OFFTOPIC_KEYWORDS.some(word => q.includes(word));
+    // Проверяем по границам слов, чтобы не ловить куски слов внутри учебных терминов
+    return OFFTOPIC_KEYWORDS.some(word => {
+        const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp('(^|[^а-яёa-z])' + escaped + '([^а-яёa-z]|$)', 'i');
+        return re.test(q);
+    });
+}
+
+// Если вопрос — простое арифметическое выражение, возвращает пошаговую подсказку для модели
+function solveSimpleMath(text) {
+    const cleaned = text.replace(/\s+/g, '');
+    if (!/^[0-9+\-*/().]+$/.test(cleaned)) return null;
+
+    try {
+        const result = Function('"use strict"; return (' + cleaned + ')')();
+        if (typeof result !== 'number' || !isFinite(result)) return null;
+
+        if (!/[*/]/.test(cleaned)) {
+            return `Посчитай по шагам: ${cleaned} = ${result}. Итог: ${result}.`;
+        }
+
+        return `Сначала умножение/деление, потом сложение/вычитание. Выражение ${cleaned} равно ${result}. Не пиши слово "инструкция", просто дай короткое пошаговое решение и итог ${result}.`;
+    } catch (e) {
+        return null;
+    }
 }
 
 let selectedModel = localStorage.getItem('webllm_model') || 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
@@ -146,7 +170,16 @@ async function askWebLLM(question) {
     }
 
     isGenerating = true;
-    messages.push({ role: 'user', content: question });
+
+    const mathHint = solveSimpleMath(question);
+    if (mathHint) {
+        messages.push({
+            role: 'user',
+            content: `${question}\n\n[Инструкция для помощника: ${mathHint}]`
+        });
+    } else {
+        messages.push({ role: 'user', content: question });
+    }
 
     try {
         if (!webllmEngine) {
