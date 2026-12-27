@@ -47,6 +47,38 @@ let showMessageTime = false;
 // ================= WebLLM =================
 let webllmEngine = null;
 let webllmLoading = false;
+let isGenerating = false;
+
+// Загружаем CreateMLCEngine по очереди с нескольких CDN
+let cachedCreateMLCEngine = null;
+
+async function loadCreateMLCEngine() {
+    if (cachedCreateMLCEngine) return cachedCreateMLCEngine;
+
+    const urls = [
+        'https://esm.run/@mlc-ai/web-llm',
+        'https://esm.sh/@mlc-ai/web-llm',
+        'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.70/+esm'
+    ];
+
+    let lastErr = null;
+    for (const url of urls) {
+        try {
+            console.log('Пробуем загрузить WebLLM с', url);
+            const mod = await import(url);
+            if (mod && mod.CreateMLCEngine) {
+                cachedCreateMLCEngine = mod.CreateMLCEngine;
+                console.log('WebLLM успешно загружен с', url);
+                return cachedCreateMLCEngine;
+            }
+        } catch (e) {
+            console.warn('Не удалось загрузить WebLLM с', url, e.message);
+            lastErr = e;
+        }
+    }
+
+    throw new Error('Не удалось загрузить WebLLM ни с одного CDN: ' + (lastErr ? lastErr.message : 'неизвестная ошибка'));
+}
 
 async function initWebLLM() {
     if (webllmEngine) return webllmEngine;
@@ -54,6 +86,7 @@ async function initWebLLM() {
         while (webllmLoading) {
             await new Promise(r => setTimeout(r, 500));
         }
+        if (!webllmEngine) throw new Error('Не удалось загрузить модель.');
         return webllmEngine;
     }
 
@@ -69,7 +102,7 @@ async function initWebLLM() {
             throw new Error('WebGPU недоступен. Проверь, включено ли аппаратное ускорение в настройках браузера.');
         }
 
-        const { CreateMLCEngine } = await import('https://esm.run/@mlc-ai/web-llm');
+        const CreateMLCEngine = await loadCreateMLCEngine();
 
         webllmEngine = await CreateMLCEngine(selectedModel, {
             initProgressCallback: (progress) => {
@@ -80,6 +113,48 @@ async function initWebLLM() {
         return webllmEngine;
     } finally {
         webllmLoading = false;
+    }
+}
+
+async function askWebLLM(question) {
+    if (isGenerating) {
+        throw new Error('Подожди, предыдущий ответ ещё генерируется.');
+    }
+
+    isGenerating = true;
+    messages.push({ role: 'user', content: question });
+
+    try {
+        if (!webllmEngine) {
+            const loadingNotice = document.createElement('div');
+            loadingNotice.className = 'message assistant';
+            loadingNotice.innerHTML = '<div class="bubble">Загружаю модель в браузер (первый раз может занять несколько минут)...</div>';
+            history.appendChild(loadingNotice);
+            history.scrollTop = history.scrollHeight;
+
+            try {
+                await initWebLLM();
+            } finally {
+                loadingNotice.remove();
+            }
+        }
+
+        const completion = await webllmEngine.chat.completions.create({
+            messages: messages,
+            stream: false
+        });
+
+        const reply = completion.choices[0].message.content;
+        messages.push({ role: 'assistant', content: reply });
+        return reply;
+
+    } catch (err) {
+        webllmEngine = null;
+        messages.pop();
+        throw err;
+
+    } finally {
+        isGenerating = false;
     }
 }
 
@@ -344,32 +419,9 @@ function addMessage(text, isUser, noTime = false) {
     history.scrollTop = history.scrollHeight;
 }
 
-async function askWebLLM(question) {
-    messages.push({ role: 'user', content: question });
-
-    let loadingNotice = null;
-    if (!webllmEngine) {
-        loadingNotice = document.createElement('div');
-        loadingNotice.className = 'message assistant';
-        loadingNotice.innerHTML = '<div class="bubble">Загружаю модель в браузер (первый раз может занять несколько минут)...</div>';
-        history.appendChild(loadingNotice);
-        history.scrollTop = history.scrollHeight;
-
-        await initWebLLM();
-        loadingNotice.remove();
-    }
-
-    const completion = await webllmEngine.chat.completions.create({
-        messages: messages,
-        stream: false
-    });
-
-    const reply = completion.choices[0].message.content;
-    messages.push({ role: 'assistant', content: reply });
-    return reply;
-}
-
 btn.addEventListener('click', async () => {
+    if (isGenerating) return;
+
     const question = input.value.trim();
     if (!question) return;
 
